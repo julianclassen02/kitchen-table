@@ -1649,7 +1649,8 @@ function openRecipe(id){
       }
       let h='<div class="row-actions">'+(r.time?'<span class="pill plain">'+r.time+' min</span>':'')+(r.tags||[]).map(function(t){return '<span class="pill plain">'+esc(t)+'</span>';}).join('')+'</div>';
       h+='<div class="chosen"><span class="label">Servings</span><span class="stepper"><button data-act="rsv" data-d="-1" aria-label="Fewer">−</button><b>'+c.sv+'</b><button data-act="rsv" data-d="1" aria-label="More">+</button></span></div>';
-      h+='<div><h3 style="margin-bottom:4px">Ingredients</h3><ul class="ing">'+(r.ingredients||[]).map(function(ing,k){return '<li><span>'+esc(ing.n)+(ing.note?' <span class="muted small">'+esc(ing.note)+'</span>':'')+'</span><span>'+esc(sc[k])+'</span></li>';}).join('')+'</ul></div>';
+      if(!(r.ingredients||[]).length)h+='<div class="note">No ingredients yet. Tap Edit to add them.</div>';
+      else h+='<div><h3 style="margin-bottom:4px">Ingredients</h3><ul class="ing">'+(r.ingredients||[]).map(function(ing,k){return '<li><span>'+esc(ing.n)+(ing.note?' <span class="muted small">'+esc(ing.note)+'</span>':'')+'</span><span>'+esc(sc[k])+'</span></li>';}).join('')+'</ul></div>';
       if((r.method||[]).length)h+='<div><h3 style="margin-bottom:10px">Method</h3><ol class="steps">'+r.method.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>';
       const lk=recipeLink(r);
       const nt=String(r.notes||'').split(lk&&r.notes&&urlInText(r.notes)?urlInText(r.notes):'\u0000').join('').replace(/\s{2,}/g,' ').trim();
@@ -1670,7 +1671,7 @@ function recipeDraft(r){
     ing:(r.ingredients||[]).map(ingLine).join('\n'),method:(r.method||[]).join('\n'),notes:r.notes||'',link:recipeLink(r),lastCooked:r.lastCooked||'',
     prev:(r.ingredients||[]).reduce(function(o,i){o[ingKey(i.n)]=i.aisle;return o;},{})};
 }
-const TAGS=['quick','veggie','freezer-friendly','leftovers','batch-cook','one-pan','healthy','comfort','high-protein'];
+const TAGS=['to-try','quick','veggie','freezer-friendly','leftovers','batch-cook','one-pan','healthy','comfort','high-protein'];
 function openEditor(draft,note){
   openSheet({title:draft.id?'Edit recipe':'New recipe',cls:'tall',ctx:{d:draft},
     body:function(c){
@@ -1691,9 +1692,9 @@ function saveRecipe(c){
   const d=c.d,name=String(d.name||'').trim();
   if(!name){toast('Give the recipe a name first.');return;}
   const ingredients=String(d.ing||'').split('\n').map(parseIng).filter(Boolean).map(function(i){if(d.prev&&d.prev[ingKey(i.n)])i.aisle=d.prev[ingKey(i.n)];return i;});
-  if(!ingredients.length){toast('Add at least one ingredient.');return;}
-  const id=d.id||uid('r');
   const link=cleanLink(d.link);
+  if(!ingredients.length&&!link){toast('Add at least one ingredient.');return;}
+  const id=d.id||uid('r');
   if(String(d.link||'').trim()&&!link){toast('That link doesn’t look right. Paste the full web address.');return;}
   let notes=d.notes||'';
   if(link){const nu=urlInText(notes);if(nu&&cleanLink(nu)===link)notes=notes.split(nu).join('').replace(/\s{2,}/g,' ').trim();}
@@ -1762,11 +1763,17 @@ function openAddRecipe(){
     body:function(c){
       if(c.busy)return '<div class="empty"><span class="spin"></span><b>Reading the recipe…</b><span class="muted small">This takes 10 to 30 seconds.</span></div>';
       let h=c.err?'<div class="banner">'+esc(c.err)+'</div>':'';
+      if(c.mode==='link'){
+        return h+'<div class="field"><label for="l-url">Link</label><input id="l-url" data-bind="lk" type="url" inputmode="url" autocapitalize="off" autocorrect="off" value="'+esc(c.d.lk)+'" placeholder="Paste the Instagram, TikTok or YouTube link"></div>'
+          +'<div class="field"><label for="l-ttl">Name it</label><input id="l-ttl" data-bind="ttl" value="'+esc(c.d.ttl)+'" placeholder="Salmon linguine"></div>'
+          +'<p class="muted small" style="margin:0">Saved with a “to-try” tag. Add the ingredients later by tapping Edit.</p>';
+      }
       if(c.mode==='paste'){
         return h+'<div class="field"><label for="p-text">Paste the caption or recipe text</label><textarea id="p-text" data-bind="text" style="min-height:220px" placeholder="Long-press the caption on Instagram or TikTok, copy, and paste here">'+esc(c.text||'')+'</textarea></div>';
       }
       if(can)h+='<label class="opt" style="cursor:pointer"><span class="ic">📷</span><span><b>From a screenshot</b><span>Pick up to 4 screenshots or photos of a recipe. Claude reads them for you to check.</span></span><input id="rec-img" type="file" accept="'+esc(accept)+'" multiple hidden></label>';
       else h+='<div class="note">Connect sync in Settings to read recipes from screenshots.</div>';
+      h+='<button class="opt" data-act="add-link"><span class="ic">🔗</span><span><b>Paste a saved link</b><span>Copy a link in Instagram or TikTok, then save it here with a name.</span></span></button>';
       h+='<button class="opt" data-act="import-json"><span class="ic">{ }</span><span><b>Import JSON</b><span>Paste recipes that Claude has formatted for you.</span></span></button>'
        +'<button class="opt" data-act="add-manual"><span class="ic">+</span><span><b>Add manually</b><span>Ingredients one per line, method one step per line.</span></span></button>';
       return h;
@@ -1774,6 +1781,7 @@ function openAddRecipe(){
     foot:function(c){
       if(c.busy)return '';
       if(c.mode==='paste')return '<button class="btn ghost" data-act="add-back">Back</button><button class="btn" data-act="add-read">Read recipe</button>';
+      if(c.mode==='link')return '<button class="btn ghost" data-act="add-back">Back</button><button class="btn" data-act="link-save">Save link</button>';
       return '';
     }});
 }
@@ -1901,7 +1909,7 @@ function openRules(){
         h+='<div class="set-lbl">Data</div>';
         h+='<button class="opt" data-act="backup-restore"><span class="ic">{ }</span><span><b>Import shifts</b><span>Paste the shifts JSON Claude gives you.</span></span></button>';
       }
-      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 15:55</div>';
+      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 16:20</div>';
       return h;
     },
     foot:function(){return '<button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save-rules">Save</button>';}});
@@ -2045,6 +2053,19 @@ const ACT={
   'add-recipe':function(){if(guardWrite())openAddRecipe();},
   'add-paste':function(el){const c=ctxOf(el);c.mode='paste';c.err='';c.render();},
   'add-back':function(el){const c=ctxOf(el);c.mode='menu';c.err='';c.render();},
+  'add-link':async function(el){
+    const c=ctxOf(el);c.mode='link';c.err='';c.d={lk:'',ttl:''};c.render();
+    try{const t=await navigator.clipboard.readText();const u=cleanLink(urlInText(t)||t);if(u&&c.ov.isConnected){c.d.lk=u;c.render();}}catch(e){}
+  },
+  'link-save':function(el){
+    const c=ctxOf(el);if(!guardWrite())return;
+    const link=cleanLink(c.d.lk),name=String(c.d.ttl||'').trim();
+    if(!link){toast('Paste the full web address first.');return;}
+    if(!name){toast('Give it a name first.');return;}
+    const id=uid('r');
+    write('recipes/'+id,{name:name,servings:2,time:null,tags:['to-try'],ingredients:[],method:[],notes:'',link:link,lastCooked:null,createdAt:Date.now()});
+    closeSheet(c.ov);toast('Saved '+name);
+  },
   'add-manual':function(el){closeSheet(el);openEditor(recipeDraft());},
   'add-read':function(el){const c=ctxOf(el);if(!String(c.text||'').trim()){toast('Paste some text first.');return;}runImport(c,null,c.text);},
   rtag:function(el){S.rtag=S.rtag===el.dataset.t?'':el.dataset.t;render(true);},
