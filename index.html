@@ -1186,7 +1186,8 @@ function makeRelaySample(){
     }catch(e){clearTimeout(tm);throw {code:ac.signal.aborted?'timeout':'upstream_error',detail:ac.signal.aborted?'no reply after 60 seconds':String(e&&e.message||e)};}
     clearTimeout(tm);
     const j=await r.json().catch(function(){return {};});
-    if(j.error==='bad_key'||j.error==='no_key')throw {code:'bad_key'};
+    if(j.error==='no_key')throw {code:'upstream_error',detail:'Supabase has no ANTHROPIC_API_KEY secret yet'};
+    if(j.error==='bad_key')throw {code:'upstream_error',detail:'Anthropic rejected the key saved in Supabase'};
     if(r.status===429)throw {code:'rate_limited'};
     if(!r.ok||j.error)throw {code:'upstream_error',detail:(j.error||'')+' '+r.status+(j.detail?' '+String(j.detail).slice(0,120):'')};
     return j.text||'';
@@ -1877,7 +1878,7 @@ function openRules(){
         h+='<div class="set-lbl">Data</div>';
         h+='<button class="opt" data-act="backup-restore"><span class="ic">{ }</span><span><b>Import shifts</b><span>Paste the shifts JSON Claude gives you.</span></span></button>';
       }
-      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 13:20</div>';
+      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 13:25</div>';
       return h;
     },
     foot:function(){return '<button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save-rules">Save</button>';}});
