@@ -1174,17 +1174,21 @@ function makeApiSample(key){
 function makeRelaySample(){
   async function call(prompt,opts){
     const imgs=[];
-    for(const f of ((opts&&opts.images)||[]))imgs.push(await shrink(f));
+    for(const f of ((opts&&opts.images)||[])){
+      imgs.push(await Promise.race([shrink(f),new Promise(function(_,rej){setTimeout(function(){rej({code:'image_rejected',detail:'image took too long to prepare'});},15000);})]));
+    }
     let base=SY.cfg.url;try{base=new URL(SY.cfg.url).origin;}catch(e){}
+    const ac=new AbortController(),tm=setTimeout(function(){ac.abort();},60000);
     let r;
     try{
-      r=await fetch(base+'/functions/v1/recipe-from-image',{method:'POST',headers:{'content-type':'application/json',apikey:SY.cfg.key,Authorization:'Bearer '+SY.cfg.key},
+      r=await fetch(base+'/functions/v1/recipe-from-image',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json',apikey:SY.cfg.key,Authorization:'Bearer '+SY.cfg.key},
         body:JSON.stringify({household:SY.cfg.code,images:imgs,aisles:AISLES,tags:TAGS})});
-    }catch(e){throw {code:'upstream_error'};}
+    }catch(e){clearTimeout(tm);throw {code:ac.signal.aborted?'timeout':'upstream_error',detail:ac.signal.aborted?'no reply after 60 seconds':String(e&&e.message||e)};}
+    clearTimeout(tm);
     const j=await r.json().catch(function(){return {};});
     if(j.error==='bad_key'||j.error==='no_key')throw {code:'bad_key'};
     if(r.status===429)throw {code:'rate_limited'};
-    if(!r.ok||j.error)throw {code:'upstream_error'};
+    if(!r.ok||j.error)throw {code:'upstream_error',detail:(j.error||'')+' '+r.status+(j.detail?' '+String(j.detail).slice(0,120):'')};
     return j.text||'';
   }
   const fn=async function(p,o){return {text:await call(p,o)};};
@@ -1697,9 +1701,10 @@ function importErr(e){
   if(c==='not_granted')return 'Allow Claude when asked, then try again.';
   if(c==='bad_key')return 'That API key was rejected. Check it in Settings and try again.';
   if(c==='rate_limited')return 'Too many requests for now. Try again in a few minutes.';
-  if(c==='image_rejected')return 'That image couldn’t be used. Try a clearer screenshot.';
+  if(c==='image_rejected')return 'That image couldn’t be used'+(e&&e.detail?' ('+e.detail+')':'')+'. Try a clearer screenshot.';
   if(c==='invalid_json'||c==='empty_completion'||c==='refused')return 'Couldn’t read a recipe from that. Try a clearer screenshot, or paste the text.';
-  return 'Something went wrong reading that. Try again, or type the recipe in.';
+  if(c==='timeout')return 'No reply after a minute. Check your connection and try again with one screenshot.';
+  return 'Something went wrong reading that'+(e&&e.detail?' ('+String(e.detail).trim()+')':'')+'. Try again, or type the recipe in.';
 }
 function draftFromImport(j){
   const ings=(j.ingredients||[]).filter(function(i){return i&&i.name;}).map(function(i){
@@ -1872,7 +1877,7 @@ function openRules(){
         h+='<div class="set-lbl">Data</div>';
         h+='<button class="opt" data-act="backup-restore"><span class="ic">{ }</span><span><b>Import shifts</b><span>Paste the shifts JSON Claude gives you.</span></span></button>';
       }
-      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 13:05</div>';
+      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 13:20</div>';
       return h;
     },
     foot:function(){return '<button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save-rules">Save</button>';}});
