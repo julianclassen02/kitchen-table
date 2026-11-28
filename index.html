@@ -1652,10 +1652,9 @@ function openRecipe(id){
       h+='<div><h3 style="margin-bottom:4px">Ingredients</h3><ul class="ing">'+(r.ingredients||[]).map(function(ing,k){return '<li><span>'+esc(ing.n)+(ing.note?' <span class="muted small">'+esc(ing.note)+'</span>':'')+'</span><span>'+esc(sc[k])+'</span></li>';}).join('')+'</ul></div>';
       if((r.method||[]).length)h+='<div><h3 style="margin-bottom:10px">Method</h3><ol class="steps">'+r.method.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>';
       const lk=recipeLink(r);
-      if(lk)h+='<div class="row-actions"><a class="btn ghost sm" href="'+esc(lk)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ '+esc(linkLabel(lk))+'</a></div>';
       const nt=String(r.notes||'').split(lk&&r.notes&&urlInText(r.notes)?urlInText(r.notes):'\u0000').join('').replace(/\s{2,}/g,' ').trim();
       if(nt&&!/^Starter version from Claude/i.test(nt))h+='<div class="note">'+esc(nt)+'</div>';
-      h+='<div class="row-actions"><button class="btn ghost sm" data-act="edit-recipe">Edit</button><button class="btn danger sm" data-act="del-recipe">Delete</button></div>';
+      h+='<div class="row-actions">'+(lk?'<a class="btn ghost sm" href="'+esc(lk)+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ '+esc(linkLabel(lk))+'</a>':'')+'<button class="btn ghost sm" data-act="edit-recipe">Edit</button><button class="btn danger sm" data-act="del-recipe">Delete</button></div>';
       return h;
     },
     foot:function(c){
@@ -1902,7 +1901,7 @@ function openRules(){
         h+='<div class="set-lbl">Data</div>';
         h+='<button class="opt" data-act="backup-restore"><span class="ic">{ }</span><span><b>Import shifts</b><span>Paste the shifts JSON Claude gives you.</span></span></button>';
       }
-      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 15:40</div>';
+      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 15:55</div>';
       return h;
     },
     foot:function(){return '<button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save-rules">Save</button>';}});
