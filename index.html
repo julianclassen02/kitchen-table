@@ -280,6 +280,8 @@ details.card summary{cursor:pointer;font-weight:600}
 .dots{display:flex;gap:5px}
 .dots i{flex:1;height:4px;border-radius:2px;background:var(--line)}
 .dots i.on{background:var(--accent)}
+.overlay[data-lock] .sheet-foot{pointer-events:none;opacity:.45}
+.toast button{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;margin-left:12px;padding:4px 2px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:99px;font-size:14px;z-index:40;max-width:90%;text-align:center}
 .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--accent-soft);border-top-color:var(--accent);animation:sp .8s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -1292,6 +1294,7 @@ function viewPlan(){
   const dates=planDates();
     const wk=addDays(planBase(),S.planOff*7),label=fmtShort(wk)+' – '+fmtShort(addDays(wk,6));
   let h='<div class="stack">';
+  h+=mcBanner();
   h+=wkNav('plan-nav',label,S.planOff,planMin(),'');
   dates.forEach(function(iso){h+=dayCard(iso);});
   h+='<button class="btn soft block" data-act="tab" data-tab="shop">See the shopping list</button>';
@@ -1435,10 +1438,15 @@ function fridgeRow(i,today,over){
   const warn=i.use&&i.use<=addDays(today,1)&&!LONGLIFE[i.aisle];
   return '<div class="swr"><button class="swdel" data-act="fridge-swipe-del" data-id="'+esc(i.id)+'" tabindex="-1" aria-label="Delete '+esc(i.name)+'">Delete</button><button class="mi fi'+(warn?' warn':'')+'" data-act="fridge-edit" data-id="'+esc(i.id)+'"><span class="ico">'+iconFor(i.name,i.aisle)+'</span><span class="nm"><span class="t"><span class="cap">'+esc(i.name)+'</span></span>'+((lbl||i.est)?'<small>'+esc(lbl||'')+(i.est?(lbl?' · ':'')+'<span class="est">⚠ Guessed amount</span>':'')+'</small>':'')+'</span>'+(q?'<span class="qty">'+esc(q)+'</span>':'')+'</button></div>';
 }
+function mcBanner(pend){
+  pend=pend||pendingMeals(S,mcToday());
+  if(!pend.length)return '';
+  return '<button class="banner info mcb" data-act="mc-open"><b>'+(pend.length===1?'Did you cook last night’s meal?':'Confirm '+pend.length+' meals you planned')+'</b><span>Tap to confirm it, rate it, and the fridge updates.</span></button>';
+}
 function viewFridge(){
   const items=S.fridge.items||[],pend=pendingMeals(S,mcToday());
   let h='<div class="stack">';
-  if(pend.length)h+='<button class="banner info mcb" data-act="mc-open"><b>'+(pend.length===1?'Did you cook last night’s meal?':'Confirm '+pend.length+' meals you planned')+'</b><span>Confirm it, rate it, and the fridge updates.</span></button>';
+  h+=mcBanner(pend);
   if(!items.length){
     h+='<div class="empty"><h3>Nothing at home yet</h3><p class="muted" style="margin:0">Add what you have now. After that, everything you buy with Finish shop lands here, and every meal you confirm comes off.</p><button class="btn" data-act="fridge-add">Add what you’ve got</button></div>';
     return h+'</div>';
@@ -1490,7 +1498,7 @@ function openFridgeEdit(id){
 function mcStars(n){let h='';for(let i=1;i<=5;i++)h+='<button class="star'+(n>=i?' on':'')+'" data-act="mc-star" data-n="'+i+'" aria-label="'+i+' star'+(i>1?'s':'')+'">★</button>';return h;}
 function openMorning(){
   const list=pendingMeals(S,mcToday());if(!list.length){toast('Nothing to confirm right now.');return;}
-  openSheet({title:'Last night’s meals',cls:'',ctx:{list:list,i:0,p:list[0].portions,r:0},
+  const mov=openSheet({title:'Last night’s meals',cls:'',ctx:{list:list,i:0,p:list[0].portions,r:0},
     body:function(c){
       const m=c.list[c.i];if(!m)return '';
       const r=S.recipes[m.rid],y=addDays(todayISO(),-1),when=m.date===y?(m.slot==='dinner'?'Yesterday’s dinner':'Yesterday’s lunch'):fmtDate(m.date)+(m.slot==='dinner'?' dinner':' lunch');
@@ -1500,12 +1508,19 @@ function openMorning(){
         +'<div class="label" style="margin-top:10px">How was it? <span class="muted" style="font-weight:400">optional</span></div><div class="stars">'+mcStars(c.r)+'</div></div>';
     },
     foot:function(c){return '<button class="btn ghost" data-act="mc-no">Didn’t cook it</button><button class="btn" data-act="mc-yes">Yes, cooked it</button>';}});
+  mov.setAttribute('data-lock','1');setTimeout(function(){mov.removeAttribute('data-lock');},900);
 }
 function mcFinish(c){
   c.i++;
   if(c.i>=c.list.length){document.querySelectorAll('.overlay').forEach(function(o){o.remove();});toast('Done. The fridge is up to date.');render(true);return;}
   c.p=c.list[c.i].portions;c.r=0;c.render();
 }
+let UNDO=null;
+function toastUndo(msg){
+  const t=$('#toast');t.innerHTML=esc(msg)+'<button data-act="undo-meal">Undo</button>';t.hidden=false;
+  clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;UNDO=null;},9000);
+}
+function mcSnap(m){return {date:m.date,slot:m.slot,rid:m.rid,plan:S.plan[m.date]?JSON.parse(JSON.stringify(S.plan[m.date])):null,fridge:JSON.parse(JSON.stringify(S.fridge||{})),recipe:S.recipes[m.rid]?JSON.parse(JSON.stringify(S.recipes[m.rid])):null};}
 function recordMeal(m,ok,portions,rating){
   const p=S.plan[m.date];if(!p)return;
   const cooked={ok:ok,at:todayISO()};
@@ -1525,11 +1540,10 @@ function recordMeal(m,ok,portions,rating){
 }
 function mcToday(){const d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return isoOf(d);}
 function maybeMorning(){
-  if(new Date().getHours()<4)return;
-  if(document.querySelector('.overlay'))return;
+  // No pop-up on launch: a banner on the Plan and Fridge tabs asks instead. Re-draw when the day rolls over.
   const t=todayISO();if(lsGet('kt-mc')===t)return;
-  if(!pendingMeals(S,t).length)return;
-  lsSet('kt-mc',t);openMorning();
+  lsSet('kt-mc',t);
+  if(pendingMeals(S,t).length&&!document.querySelector('.overlay'))render(true);
 }
 function shopCount(){
   const data=buildShopping(S,shopDates()),ck=S.shop.checked||{};
@@ -1909,7 +1923,7 @@ function openRules(){
         h+='<div class="set-lbl">Data</div>';
         h+='<button class="opt" data-act="backup-restore"><span class="ic">{ }</span><span><b>Import shifts</b><span>Paste the shifts JSON Claude gives you.</span></span></button>';
       }
-      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 28 Nov, 16:20</div>';
+      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 29 Nov, 09:20</div>';
       return h;
     },
     foot:function(){return '<button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save-rules">Save</button>';}});
@@ -2287,20 +2301,33 @@ const ACT={
     if(it)toast('Removed '+it.name+'.');
   },
   'fridge-del':function(el){const c=ctxOf(el);saveFridge((S.fridge.items||[]).filter(function(i){return i.id!==c.id;}));closeSheet(el);},
+  'undo-meal':function(){
+    const u=UNDO;if(!u||!guardWrite())return;
+    if(u.plan)S.plan[u.date]=u.plan;else delete S.plan[u.date];
+    S.fridge=u.fridge;
+    if(u.recipe)S.recipes[u.rid]=u.recipe;
+    UNDO=null;persistLocal();
+    document.querySelectorAll('.overlay').forEach(function(o){o.remove();});
+    const t=$('#toast');t.hidden=true;toast('Undone. It’s waiting to be confirmed again.');render(true);
+  },
   'mc-open':function(){if(guardWrite())openMorning();},
   'mc-star':function(el){const c=ctxOf(el),n=Number(el.dataset.n);c.r=c.r===n?0:n;c.render();},
   'mc-p':function(el){const c=ctxOf(el);c.p=Math.max(1,Math.min(24,c.p+Number(el.dataset.d)));c.render();},
   'mc-yes':function(el){
+    if(el.closest('.overlay[data-lock]'))return;
     const c=ctxOf(el),m=c.list[c.i];
     const cur=S.plan[m.date],already=cur&&(m.slot==='dinner'?cur.cooked:(cur.lunch&&cur.lunch.cooked));
-    if(!already)recordMeal(m,true,c.p,c.r);
+    if(!already){UNDO=mcSnap(m);recordMeal(m,true,c.p,c.r);}
     mcFinish(c);
+    if(!already)toastUndo('Marked as cooked');
   },
   'mc-no':function(el){
+    if(el.closest('.overlay[data-lock]'))return;
     const c=ctxOf(el),m=c.list[c.i];
     const cur=S.plan[m.date],already=cur&&(m.slot==='dinner'?cur.cooked:(cur.lunch&&cur.lunch.cooked));
-    if(!already)recordMeal(m,false,0,0);
+    if(!already){UNDO=mcSnap(m);recordMeal(m,false,0,0);}
     mcFinish(c);
+    if(!already)toastUndo('Marked as not cooked');
   },
   'shop-finish':function(){
     if(!guardWrite())return;
