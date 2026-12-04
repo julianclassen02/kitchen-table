@@ -205,6 +205,7 @@ details.dd .ddb{padding:0 0 6px;border-top:1px solid var(--line)}
 .mi .cap{text-transform:capitalize}
 .mi .nm small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .mi .cb{flex:none;width:30px;height:30px;border-radius:9px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;color:transparent;font-weight:700}
+.mi.srow{cursor:default}.mi .addb{flex:none;min-height:38px;padding:0 14px}.mi .addb.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .mi.done{opacity:.5}
 .mi.done .t{text-decoration:line-through}
 .mi.done .cb{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -1408,13 +1409,17 @@ function viewShop(){
   h+='<div class="addpill"><input id="extra" placeholder="Add something else" autocomplete="off"><button data-act="add-extra" aria-label="Add">+</button></div>';
   const evn=everydayList(S),st=data.staples,evb=S.shop.evBought||{};
   if(evn.length||st.length){
+    const added=function(k){return ex.some(function(e){return e.src===k&&!e.done;});};
+    const row=function(k,ico,t,sub){const on=added(k);
+      return '<div class="mi srow"><span class="ico">'+ico+'</span><span class="nm"><span class="t">'+t+'</span>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span><button class="btn sm addb'+(on?' on':' ghost')+'" data-act="staple-add" data-key="'+esc(k)+'" aria-pressed="'+on+'">'+(on?'Added ✓':'+ Add')+'</button></div>';};
     const evKey=function(n){return 'ev:'+n.toLowerCase();};
-    const sl=st.filter(function(i){return !ck[i.key];}).length+evn.filter(function(n){return !ck[evKey(n)];}).length;
+    const sl=st.filter(function(i){return !added('st:'+i.key);}).length+evn.filter(function(n){return !added(evKey(n));}).length;
     let inner='';
     if(evn.length)inner+='<div class="mgroup"><h3>Everyday · running low?</h3>'+evn.map(function(n){
-      const lab=boughtLabel(evb[n.toLowerCase()],todayISO());
-      return '<button class="mi'+(ck[evKey(n)]?' done':'')+'" data-act="tick" data-key="'+esc(evKey(n))+'"><span class="ico">'+iconFor(n,'Other')+'</span><span class="nm"><span class="t"><span class="cap">'+esc(n)+'</span></span>'+(lab?'<small>'+esc(lab)+'</small>':'')+'</span><span class="cb">✓</span></button>';}).join('')+'</div>';
-    if(st.length)inner+='<div class="mgroup"><h3>Pantry staples</h3>'+st.map(function(i){return shopItemHtml(i,!!ck[i.key],i.aisle);}).join('')+'</div>';
+      return row(evKey(n),iconFor(n,'Other'),'<span class="cap">'+esc(n)+'</span>',boughtLabel(evb[n.toLowerCase()],todayISO()));}).join('')+'</div>';
+    if(st.length)inner+='<div class="mgroup"><h3>Pantry staples</h3>'+st.map(function(i){
+      const q=fmtQ(i.q,i.u);
+      return row('st:'+i.key,iconFor(i.name,i.aisle),(q?'<b>'+esc(q)+'</b> ':'')+'<span class="cap">'+esc(i.name)+'</span>',i.from&&i.from.length?i.from.join(', '):'');}).join('')+'</div>';
     h+=ddHtml('staples','Staples & everyday',sl,inner,false);
   }
   if(!total&&!ex.length){
@@ -1422,7 +1427,7 @@ function viewShop(){
   }
   if(data.unsure&&data.unsure.length)h+='<div class="card unsure"><div class="label">Check these</div>'+data.unsure.map(function(u){return '<div class="us"><div class="ut"><b class="cap">'+esc(u.name)+'</b><small>Have '+esc(fmtQ(u.haveQ,u.haveU))+' · need '+esc(fmtQ(u.need,u.u)||'some')+'. Enough?</small></div><span class="ub"><button class="btn sm" data-act="unsure-yes" data-key="'+esc(u.key)+'">Yes</button><button class="btn ghost sm" data-act="unsure-no" data-key="'+esc(u.key)+'">Buy</button></span></div>';}).join('')+'</div>';
   const exBy={};
-  ex.forEach(function(e){let a=guessAisle(e.name);if(AISLES.indexOf(a)<0)a='Other';(exBy[a]=exBy[a]||[]).push(e);});
+  ex.forEach(function(e){let a=e.aisle||guessAisle(e.name);if(AISLES.indexOf(a)<0)a='Other';(exBy[a]=exBy[a]||[]).push(e);});
   const exHtml=function(e){return '<button class="mi'+(e.done?' done':'')+'" data-act="tick-extra" data-id="'+esc(e.id)+'"><span class="ico">'+iconFor(e.name,'Other')+'</span><span class="nm"><span class="t"><span class="cap">'+esc(e.name)+'</span></span><small class="mine">Added by you</small></span><span class="cb">✓</span></button>';};
   const byA={};data.aisles.forEach(function(a){byA[a.aisle]=a.items;});
   AISLES.forEach(function(a){
@@ -1430,7 +1435,7 @@ function viewShop(){
     if(!items.length&&!xs.length)return;
     h+='<div class="mgroup"><h3>'+esc(a)+'</h3>'+items.map(function(i){return shopItemHtml(i,!!ck[i.key],a);}).join('')+xs.map(exHtml).join('')+'</div>';
   });
-  if(total||ex.length||evn.some(function(n){return ck['ev:'+n.toLowerCase()];}))h+='<div class="row-actions"><button class="btn soft sm" data-act="shop-finish">Finish shop</button></div>';
+  if(total||ex.length)h+='<div class="row-actions"><button class="btn soft sm" data-act="shop-finish">Finish shop</button></div>';
   return h+'</div>';
 }
 function fridgeRow(i,today,over){
@@ -1923,7 +1928,7 @@ function openRules(){
         h+='<div class="set-lbl">Data</div>';
         h+='<button class="opt" data-act="backup-restore"><span class="ic">{ }</span><span><b>Import shifts</b><span>Paste the shifts JSON Claude gives you.</span></span></button>';
       }
-      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 29 Nov, 09:20</div>';
+      h+='<div class="small muted" style="text-align:center;padding-top:4px">Version 4 Dec, 13:10</div>';
       return h;
     },
     foot:function(){return '<button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="save-rules">Save</button>';}});
@@ -2221,6 +2226,21 @@ const ACT={
   'tick-extra':function(el){
     if(!guardWrite())return;
     saveShop({extras:(S.shop.extras||[]).map(function(e){return e.id===el.dataset.id?Object.assign({},e,{done:!e.done}):e;})});
+  },
+  'staple-add':function(el){
+    if(!guardWrite())return;
+    const k=el.dataset.key,ex=S.shop.extras||[];
+    if(ex.some(function(e){return e.src===k&&!e.done;})){saveShop({extras:ex.filter(function(e){return !(e.src===k&&!e.done);})});return;}
+    let name,aisle;
+    if(k.indexOf('ev:')===0){
+      name=everydayList(S).filter(function(n){return 'ev:'+n.toLowerCase()===k;})[0];if(!name)return;
+      aisle=guessAisle(name);
+    }else{
+      const it=buildShopping(S,shopDates()).staples.filter(function(i){return 'st:'+i.key===k;})[0];if(!it)return;
+      const q=fmtQ(it.q,it.u);name=(q?q+' ':'')+it.name;aisle=it.aisle;
+    }
+    if(AISLES.indexOf(aisle)<0)aisle='Other';
+    saveShop({extras:ex.concat([{id:uid('x'),name:name,aisle:aisle,src:k,done:false}])});
   },
   'add-extra':function(){
     if(!guardWrite())return;
